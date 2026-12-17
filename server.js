@@ -3,6 +3,49 @@ import net from 'net';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import cors from 'cors';
+import { server as wisp, logging as wispLogging } from '@mercuryworkshop/wisp-js/server';
+
+// Configure self-hosted Wisp server with strict SSRF & private-network blocking.
+// Note: v86's WispNetworkAdapter sends raw IPv4 literals in CONNECT frames, so
+// allow_direct_ip must remain true while private/loopback/link-local ranges are blocked.
+wispLogging.set_level(wispLogging.WARN);
+wisp.options.allow_direct_ip = true;
+wisp.options.allow_private_ips = false;
+wisp.options.allow_loopback_ips = false;
+wisp.options.allow_tcp_streams = true;
+wisp.options.allow_udp_streams = true;
+wisp.options.stream_limit_total = 64;
+wisp.options.stream_limit_per_host = 16;
+wisp.options.port_blacklist = [25, 465, 587];
+wisp.options.hostname_blacklist = [
+  /^metadata(\.google\.internal)?$/i,
+  /\.internal$/i,
+  /\.local$/i,
+  /^localhost$/i,
+  /^169\.254\./,
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^0\./,
+];
+
+function isAllowedWispOrigin(origin) {
+  if (!origin || typeof origin !== 'string') return false;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'jordanlenchitz.xyz' || host === 'www.jordanlenchitz.xyz') {
+      return parsed.protocol === 'https:';
+    }
+    if (host.endsWith('.run.app')) {
+      return parsed.protocol === 'https:';
+    }
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -195,6 +238,32 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
-app.listen(port, () => {
+const server = app.listen(port, () => {
   console.log(`Server running on port ${port}`);
+});
+
+server.on('upgrade', (req, socket, head) => {
+  let pathname = '';
+  try {
+    pathname = new URL(req.url || '/', 'http://localhost').pathname;
+  } catch {
+    socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  // Only allow exact /wisp/ trailing-slash path (disables non-slash wsproxy mode).
+  if (pathname !== '/wisp/') {
+    socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  if (!isAllowedWispOrigin(req.headers.origin)) {
+    socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  wisp.routeRequest(req, socket, head);
 });
