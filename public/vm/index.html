@@ -204,20 +204,32 @@
                 try {
                     const ramOptionsMb = [512, 768, 1024];
                     const ramMb = ramOptionsMb[Math.floor(Math.random() * ramOptionsMb.length)];
+                    const octet2 = Math.floor(Math.random() * 256);
+                    const octet3 = Math.floor(Math.random() * 256);
+                    const hostOctet = 2 + Math.floor(Math.random() * 253);
+                    const routerIp = `10.${octet2}.${octet3}.1`;
+                    const vmIp = `10.${octet2}.${octet3}.${hostOctet}`;
+                    const wispProtocol = window.location.protocol === "https:" ? "wisps:" : "wisp:";
+                    const relayUrl = urlParams.get('relay') || `${wispProtocol}//${window.location.host}/wisp/`;
                     log(`allocating ${ramMb}mb guest ram...`);
 
                     emulator = new StarterClass({
                         wasm_path: "v86.wasm",
                         memory_size: ramMb * 1024 * 1024,
                         vga_enabled: false,
-                        cmdline: "rw init=/bin/sh console=ttyS0 noapic nolapic acpi=off nomodeset loglevel=0",
+                        cmdline: "rw console=ttyS0 noapic nolapic acpi=off nomodeset loglevel=0",
                         bios: { url: "seabios.bin" },
                         vga_bios: { url: "vgabios.bin" },
-                        bzimage: { url: "vmlinuz-lts" },
-                        initrd: { url: "initramfs-lts" },
+                        bzimage: { url: "vmlinuz-stable" },
+                        initrd: { url: "initramfs-stable" },
                         hda: imagePath ? { url: imagePath } : undefined,
                         autostart: true,
-                        network_relay_url: "wss://relay.widgetry.org/",
+                        net_device: {
+                            type: "virtio",
+                            relay_url: relayUrl,
+                            router_ip: routerIp,
+                            vm_ip: vmIp
+                        },
                         screen_container: document.getElementById("v86_screen")
                     });
 
@@ -306,12 +318,12 @@
                                                   "  echo 'bringing up network interface eth0...'; " +
                                                   "  ip link set lo up; " +
                                                   "  ip link set eth0 up; " +
-                                                  "  udhcpc -i eth0; " +
+                                                  "  udhcpc -i eth0 -t 5 -T 2 -n || echo 'udhcpc timed out; continuing offline...'; " +
                                                   "  echo 'initializing package manager...'; " +
                                                   "  mkdir -p /etc/apk /lib/apk/db /root; " +
                                                   "  apk add --initdb; " +
-                                                  "  echo 'http://dl-cdn.alpinelinux.org/alpine/v3.18/main' > /etc/apk/repositories; " +
-                                                  "  echo 'http://dl-cdn.alpinelinux.org/alpine/v3.18/community' >> /etc/apk/repositories; " +
+                                                  "  echo 'http://dl-cdn.alpinelinux.org/alpine/edge/main' > /etc/apk/repositories; " +
+                                                  "  echo 'http://dl-cdn.alpinelinux.org/alpine/edge/community' >> /etc/apk/repositories; " +
                                                   "  apk --allow-untrusted update; " +
                                                   "  export TERM=xterm; " +
                                                   "  echo 'export PS1=\"~ # \"' > /root/.profile; " +
