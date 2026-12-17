@@ -90,13 +90,9 @@ cp -a "$PKG_STAGE/etc/apk/keys/." "$ROOTFS/etc/apk/keys/"
 cp -a "$PKG_STAGE/etc/ssl/certs/ca-certificates.crt" "$ROOTFS/etc/ssl/certs/ca-certificates.crt"
 ln -sf certs/ca-certificates.crt "$ROOTFS/etc/ssl/cert.pem"
 
-# Create essential busybox symlinks so /bin/sh and core utils work immediately
-for cmd in sh ash ls cat echo mkdir rm cp mv ln chmod chown mount umount ip udhcpc \
-           wget nslookup ping grep sed awk tr cut head tail sort uniq wc clear \
-           free nproc uname dmesg ps kill setsid sleep env pwd touch vi tar gzip gunzip \
-           modprobe insmod rmmod lsmod mdev switch_root chroot poweroff reboot halt; do
-  ln -sf busybox "$ROOTFS/bin/$cmd"
-done
+# Keep /bin/sh at build time so /init can execute; /init runs `busybox --install -s /bin`
+# at boot to expose every compiled BusyBox applet automatically.
+ln -sf busybox "$ROOTFS/bin/sh"
 
 # 3. Copy only v86-relevant kernel modules (network, virtio, block/fs, serial)
 SRC_MOD="$KERNEL_STAGE/lib/modules/$KVER"
@@ -209,6 +205,7 @@ chmod 755 "$ROOTFS/usr/share/udhcpc/default.script"
 # 5. Clean /init script for v86 serial console
 cat > "$ROOTFS/init" << 'EOF'
 #!/bin/sh
+/bin/busybox --install -s /bin
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export HOME=/root
 export TERM=xterm
