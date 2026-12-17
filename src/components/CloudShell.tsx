@@ -1,6 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { WasmVM } from './WasmVM';
 import { calculate_sha257sum } from '../utils/sha257';
+import {
+  type RegionInfraResponse,
+  type DebugInfraResponse,
+  pick,
+  randInt,
+  DEPLOYED_REGIONS,
+  NON_DEPLOYED_DADA_REGIONS,
+  CLOUD_SEED_METRICS,
+  CLOUD_SEED_AGENTS,
+  CLOUD_SEED_ANOMALIES,
+  QUOTA_SMASH_SKUS,
+  QUOTA_SMASH_TIERS,
+  QUOTA_SMASH_SIGNOFFS,
+  TOASTER_ART_VARIANTS,
+  KERNEL_LEAK_TAGS,
+  KERNEL_LEAK_WARNINGS,
+  NEURAL_SLOP_MODELS,
+  NEURAL_SLOP_OPTIMIZERS,
+  NEURAL_SLOP_CONCEPTS,
+  GC_ARTIFACTS,
+  VOID_PING_HOSTS,
+  VOID_PING_NOTES,
+  ENTROPY_SYNC_OUTCOMES,
+} from '../utils/cloudShellFlavor';
 import CloudShellRaw from './CloudShell.tsx?raw';
 import SystemCorePanelRaw from './SystemCorePanel.tsx?raw';
 import ChaosPanelRaw from './ChaosPanel.tsx?raw';
@@ -345,6 +369,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({
         { cmd: 'void_ping', color: '#818cf8', desc: 'sends an icmp packet to a nonexistent dimension.' },
         { cmd: 'entropy_sync', color: '#22d3ee', desc: 'syncs jitter with the cosmic microwave background.' },
         { cmd: 'root_access', color: '#fdba74', desc: 'grants full administrative privileges over a virtual toaster.' },
+        { cmd: 'whoami', color: '#4ade80', desc: 'learn about who you are (in this cloudshell).' },
       ];
       print([
         <div key="header">available commands:</div>,
@@ -599,19 +624,29 @@ export const CloudShell: React.FC<CloudShellProps> = ({
 
     quota_smash: async (_args, print, finish) => {
       print('[quota smash] initializing architecture expansion...');
-      await new Promise(r => setTimeout(r, 500));
-      print('[quota smash] deployment target: global (32 regions)');
-      const regions = ['us-central1', 'europe-west4', 'asia-east1', 'africa-south1', 'australia-southeast2'];
-      for (const r of regions) {
-        await new Promise(res => setTimeout(res, 200));
-        print(`[quota smash] region: ${r} -> tier: enterprise plus (smashing quota...)`);
+      const regionInfo = await fetchJsonWithTimeout<RegionInfraResponse>('/infra/region', 1800);
+      const activeRegion = regionInfo?.region || 'local';
+      await new Promise(r => setTimeout(r, 350));
+      print(`[quota smash] deployment target: global (5 active failover regions + ${randInt(18, 34)} imaginary zones)`);
+      for (const r of DEPLOYED_REGIONS) {
+        await new Promise(res => setTimeout(res, 180));
+        const tier = pick(QUOTA_SMASH_TIERS);
+        const originTag = r === activeRegion ? ' (ACTIVE ORIGIN — ALREADY MELTING)' : '';
+        print(`[quota smash] region: ${r}${originTag} -> tier: ${tier} (smashing quota...)`);
       }
       print('[quota smash] load balancer: global premium (anycast ipv6/ipv4 enabled)');
-      print('[quota smash] serverless: 10,000 concurrent invocations per region.');
-      print('[quota smash] db: spanner (enterprise plus, 100 nodes per region).');
-      await new Promise(r => setTimeout(r, 800));
-      print(<div className="text-purple" style={{ fontWeight: 'bold' }}>theoretical maximum burn: $4,294,967,296.00 / month.</div>);
-      print(<div className="text-green">compliance status: 100% redundant. 100% absurd.</div>);
+      const shuffledSkus = [...QUOTA_SMASH_SKUS].sort(() => Math.random() - 0.5).slice(0, 3);
+      for (const sku of shuffledSkus) {
+        await new Promise(res => setTimeout(res, 160));
+        print(`[quota smash] ${sku}`);
+      }
+      await new Promise(r => setTimeout(r, 500));
+      const burn = (1_200_000_000 + Math.random() * 8_600_000_000).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      print(<div className="text-purple" style={{ fontWeight: 'bold' }}>theoretical maximum burn: ${burn} / month.</div>);
+      print(<div className="text-green">{pick(QUOTA_SMASH_SIGNOFFS)}</div>);
       finish();
     },
     tritone_sub: async (_args, print, finish) => {
@@ -667,108 +702,172 @@ export const CloudShell: React.FC<CloudShellProps> = ({
 
     kernel_leak: async (_args, print, finish) => {
       print('[kernel_leak] initializing memory siphon...');
-      await new Promise(r => setTimeout(r, 400));
-      for (let i = 0; i < 40; i++) {
-        await new Promise(r => setTimeout(r, 40));
+      const debugInfo = await fetchJsonWithTimeout<DebugInfraResponse>('/infra/debug', 1500);
+      const perfMem = (performance as Performance & { memory?: { usedJSHeapSize?: number; jsHeapSizeLimit?: number } }).memory;
+      if (debugInfo?.memory_usage?.rss || perfMem?.usedJSHeapSize) {
+        const parts: string[] = [];
+        if (debugInfo?.memory_usage?.rss) {
+          parts.push(`origin rss: ${(debugInfo.memory_usage.rss / 1048576).toFixed(1)}MB`);
+        }
+        if (debugInfo?.memory_usage?.heapUsed) {
+          parts.push(`origin heap: ${(debugInfo.memory_usage.heapUsed / 1048576).toFixed(1)}MB`);
+        }
+        if (debugInfo?.obscure_telemetry?.pid) {
+          parts.push(`pid: ${debugInfo.obscure_telemetry.pid}`);
+        }
+        if (perfMem?.usedJSHeapSize) {
+          parts.push(`browser heap: ${(perfMem.usedJSHeapSize / 1048576).toFixed(1)}MB`);
+        }
+        print(<div className="text-cyan">[kernel_leak] live target: {parts.join(' | ')}</div>);
+      }
+      await new Promise(r => setTimeout(r, 300));
+      const lines = randInt(28, 38);
+      for (let i = 0; i < lines; i++) {
+        await new Promise(r => setTimeout(r, 35));
         const addr = Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, '0');
-        const data = Array.from({length: 4}, () => Math.floor(Math.random() * 0xFFFF).toString(16).padStart(4, '0')).join(' ');
-        print(<div className="text-red" style={{fontSize: '0.8rem', opacity: 0.8 + Math.random() * 0.2}}>LEAK at 0x{addr.toUpperCase()}: {data.toUpperCase()}</div>);
+        const data = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0xFFFF).toString(16).padStart(4, '0')).join(' ');
+        const ascii = Math.random() < 0.22
+          ? `  |${pick(KERNEL_LEAK_TAGS)}|`
+          : `  |${Array.from({ length: 8 }, () => String.fromCharCode(randInt(33, 126))).join('')}|`;
+        print(
+          <div className="text-red" style={{ fontSize: '0.8rem', opacity: 0.8 + Math.random() * 0.2 }}>
+            LEAK at 0x{addr.toUpperCase()}: {data.toUpperCase()}{ascii}
+          </div>
+        );
       }
       print('[kernel_leak] browser memory successfully drained into console.');
-      print('[kernel_leak] status: web-worker starvation imminent.');
+      print(`[kernel_leak] ${pick(KERNEL_LEAK_WARNINGS)}`);
       finish();
     },
 
     cloud_seed: async (_args, print, finish) => {
       print('[cloud_seed] initializing weather-based load balancer...');
-      await new Promise(r => setTimeout(r, 600));
-      print('sampling humidity in us-central1... 88% (slop saturation)');
-      await new Promise(r => setTimeout(r, 800));
-      print('seeding cloud run instances with liquid nitrogen and recursive intent...');
-      await new Promise(r => setTimeout(r, 1000));
+      const regionInfo = await fetchJsonWithTimeout<RegionInfraResponse>('/infra/region', 1800);
+      const activeRegion = regionInfo?.region || 'local';
+      const pop = regionInfo?.pop && regionInfo.pop !== 'direct-origin' ? ` (edge: ${regionInfo.pop})` : '';
+      await new Promise(r => setTimeout(r, 500));
+      const humidity = randInt(62, 99);
+      const metric = pick(CLOUD_SEED_METRICS);
+      print(`sampling ${metric} in ${activeRegion}${pop}... ${humidity}% (slop saturation)`);
+      await new Promise(r => setTimeout(r, 700));
+      print(`seeding cloud run instances with ${pick(CLOUD_SEED_AGENTS)}...`);
+      await new Promise(r => setTimeout(r, 850));
       print('precipitation-based auto-scaling active.');
-      print(<div className="text-cyan">success: local rain of containers detected in europe-west3.</div>);
+      const dadaRegion = pick(NON_DEPLOYED_DADA_REGIONS);
+      const anomaly = pick(CLOUD_SEED_ANOMALIES)(dadaRegion);
+      print(<div className="text-cyan">success: {anomaly}</div>);
       finish();
     },
 
     neural_slop: async (_args, print, finish) => {
-      print('[neural_slop] fine-tuning 1-parameter llm (parameter name: "greg")...');
-      await new Promise(r => setTimeout(r, 500));
-      let loss = 0.999;
+      const modelName = pick(NEURAL_SLOP_MODELS);
+      const optimizer = pick(NEURAL_SLOP_OPTIMIZERS);
+      const concept = pick(NEURAL_SLOP_CONCEPTS);
+      const domNodes = document.querySelectorAll('*').length;
+      const scrollY = Math.round(window.scrollY);
+      print(`[neural_slop] fine-tuning 1-parameter llm (parameter name: "${modelName}")...`);
+      print(`[neural_slop] corpus: ${domNodes} dom nodes | scrollY: ${scrollY}px | shell history: ${history.length} lines`);
+      await new Promise(r => setTimeout(r, 450));
+      let loss = 0.85 + Math.random() * 0.25;
       for (let i = 0; i < 8; i++) {
-        await new Promise(r => setTimeout(r, 300));
-        loss = loss * 0.7 + Math.random() * 0.1;
-        print(`epoch ${i+1}/8 - loss: ${loss.toFixed(6)} (optimizer: slop-sgd)`);
+        await new Promise(r => setTimeout(r, 260));
+        loss = Math.max(0.001, loss * (0.62 + Math.random() * 0.16) + Math.random() * 0.08);
+        print(`epoch ${i + 1}/8 - loss: ${loss.toFixed(6)} (optimizer: ${optimizer})`);
       }
-      print(<div className="text-purple">training complete. "greg" now understands the concept of "yesterday" with 2% confidence.</div>);
+      const confidence = (1.1 + Math.random() * 6.8).toFixed(1);
+      print(
+        <div className="text-purple">
+          training complete. "{modelName}" now understands the concept of "{concept}" with {confidence}% confidence.
+        </div>
+      );
       finish();
     },
 
     garbage_collect: async (_args, print, finish) => {
       const layers = ['physical', 'data-link', 'network', 'transport', 'session', 'presentation', 'application', 'absurdity'];
+      const domNodes = document.querySelectorAll('*').length;
+      print(`[garbage_collect] scanning ${domNodes} live dom nodes and ${history.length} terminal entries...`);
       for (const layer of layers) {
         print(`sweeping layer: ${layer}...`);
-        await new Promise(r => setTimeout(r, 300));
+        await new Promise(r => setTimeout(r, 240));
         const dots = '#'.repeat(10);
-        print(`[${layer}] [${dots}] 100% (recovered 0.000${Math.floor(Math.random()*9)}kb)`);
+        print(`[${layer}] [${dots}] 100% (recovered ${pick(GC_ARTIFACTS)})`);
       }
-      print(<div className="text-green">garbage collection finished. the recursive layers are now clinically clean.</div>);
+      print(
+        <div className="text-green">
+          garbage collection finished. {domNodes} dom nodes remain; recursive layers are now clinically clean.
+        </div>
+      );
       finish();
     },
 
-    void_ping: async (_args, print, finish) => {
-      print('PING dim-4.void.local (0.0.0.0): 56 data bytes');
+    void_ping: async (args, print, finish) => {
+      const target = args[0]?.trim() || pick(VOID_PING_HOSTS);
+      print(`PING ${target} (0.0.0.0): 56 data bytes`);
+      const rtts: number[] = [];
       for (let i = 0; i < 4; i++) {
-        await new Promise(r => setTimeout(r, 700));
-        print(`64 bytes from dim-4.void.local: icmp_seq=${i} ttl=0 time=${(Math.random() * 5000).toFixed(1)}ms (echo from the heat death of the universe)`);
+        await new Promise(r => setTimeout(r, 600));
+        const rtt = Number((Math.random() * 4800 + 12).toFixed(1));
+        rtts.push(rtt);
+        print(`64 bytes from ${target}: icmp_seq=${i} ttl=0 time=${rtt.toFixed(1)}ms (${pick(VOID_PING_NOTES)})`);
       }
-      print('--- dim-4.void.local ping statistics ---');
-      print('4 packets transmitted, 4 received, 0% packet loss, time 14000ms');
+      const min = Math.min(...rtts).toFixed(1);
+      const max = Math.max(...rtts).toFixed(1);
+      const total = rtts.reduce((a, b) => a + b, 0);
+      const avg = (total / rtts.length).toFixed(1);
+      print(`--- ${target} ping statistics ---`);
+      print(`4 packets transmitted, 4 received, 0% packet loss, time ${Math.round(total)}ms`);
+      print(`rtt min/avg/max = ${min}/${avg}/${max} ms`);
       finish();
     },
 
     entropy_sync: async (_args, print, finish) => {
       print('[entropy_sync] listening for the cosmic microwave background... [ok]');
-      await new Promise(r => setTimeout(r, 1200));
+      const regionInfo = await fetchJsonWithTimeout<RegionInfraResponse>('/infra/region', 1500);
+      await new Promise(r => setTimeout(r, 850));
+      const randBuf = new Uint32Array(2);
+      crypto.getRandomValues(randBuf);
+      const entropyHex = Array.from(randBuf, n => n.toString(16).padStart(8, '0')).join('');
       const now = Date.now();
+      const perfFrac = (performance.now() % 1).toFixed(6);
       const delta = (Math.sin(now) * 42).toFixed(4);
-      print(`current timestamp: ${now}`);
-      print(`cosmic jitter delta: ${delta}ms`);
-      print(<div className="text-cyan">sync status: local jitter is now quantum-entangled with the big bang.</div>);
+      const popLabel = regionInfo?.pop && regionInfo.pop !== 'direct-origin' ? regionInfo.pop : 'local-oscillator';
+      print(`current timestamp: ${now} (sub-ms drift: ${perfFrac}ms | edge: ${popLabel})`);
+      print(`csprng sample: 0x${entropyHex} | cosmic jitter delta: ${delta}ms`);
+      print(<div className="text-cyan">sync status: {pick(ENTROPY_SYNC_OUTCOMES)}</div>);
       finish();
     },
 
     root_access: async (_args, print, finish) => {
       print('requesting administrative privileges over virtual_toaster_01...');
-      await new Promise(r => setTimeout(r, 600));
+      await new Promise(r => setTimeout(r, 500));
       print('please enter the secret crumb-management password.');
-      
-      await new Promise<void>(resolve => {
+
+      const enteredPassword = await new Promise<string>(resolve => {
         setIsWaitingForPassword(true);
-        setOnPasswordSubmit(() => () => {
-          resolve();
+        setOnPasswordSubmit(() => (val: string) => {
+          resolve(val);
         });
         setIsExecuting(false);
       });
 
       setIsExecuting(true);
       setOnPasswordSubmit(null);
-      print('verifying credentials with the sourdough-authority...');
-      await new Promise(r => setTimeout(r, 1000));
-      print(<div className="text-green">access granted. you are now the toaster king.</div>);
-      print(<pre className="text-orange" style={{ lineHeight: '1', fontSize: '10px' }}>{`
-   .----------------.
-   | [            ] |
-   |  [          ]  |
-   |   [        ]   |
-   |    --------    |
-   |   |        |   |
-   |   |  STALE |   |
-   |   |________|   |
-    \\______________/
-       ||      ||
-        `}</pre>);
-      print('toast_level: burnt (default)');
+      const lowerPw = enteredPassword.trim().toLowerCase();
+      if (!lowerPw) {
+        print('bold move: passwordless sourdough authentication accepted.');
+      } else if (/sourdough|bread|toast|crumb|bagel|rye/.test(lowerPw)) {
+        print('master baker credentials recognized. upgrading to artisanal root...');
+      } else if (['admin', 'password', '1234', 'root', 'qwerty'].includes(lowerPw)) {
+        print('classic passphrase. auditing skipped out of respect for tradition...');
+      } else {
+        print(`verifying ${enteredPassword.length}-char passphrase with the sourdough-authority...`);
+      }
+      await new Promise(r => setTimeout(r, 850));
+      const variant = pick(TOASTER_ART_VARIANTS);
+      print(<div className="text-green">access granted. you are now the toaster king ({variant.label} edition).</div>);
+      print(<pre className="text-orange" style={{ lineHeight: '1', fontSize: '10px' }}>{variant.art}</pre>);
+      print(`toast_level: ${pick(variant.levels)}`);
       finish();
     },
 
