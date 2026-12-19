@@ -4,17 +4,34 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>sre wasm vm player</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+    <link rel="stylesheet" href="xterm.css?v=5.3.0" />
     <style>
         body { margin: 0; padding: 0; background: #000; color: #0f0; font-family: monospace; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
         #status { background: #111; padding: 5px 15px; font-size: 12px; color: #888; border-bottom: 1px solid #333; flex-shrink: 0; text-transform: lowercase; }
         #logs { padding: 5px 15px; font-size: 12px; color: #888; border-bottom: 1px solid #333; max-height: 100px; overflow-y: auto; flex-shrink: 0; text-transform: lowercase; }
-        #terminal-container { flex-grow: 1; background: #000; width: 100%; overflow: hidden; padding: 5px; box-sizing: border-box; }
+        #terminal-container { flex: 1 1 0; min-height: 0; background: #000; width: 100%; overflow: hidden; padding: 5px; box-sizing: border-box; }
         .log-entry { margin-bottom: 2px; }
         .error { color: #f44; }
         .success { color: #0f0; }
-        .xterm-viewport::-webkit-scrollbar { width: 8px; }
-        .xterm-viewport::-webkit-scrollbar-thumb { background: #333; }
+        .xterm { height: 100%; }
+        .xterm-viewport {
+            overflow-y: scroll !important;
+            scrollbar-width: auto;
+            scrollbar-color: #555 #111;
+        }
+        .xterm-viewport::-webkit-scrollbar { width: 14px; }
+        .xterm-viewport::-webkit-scrollbar-track { background: #111; border-left: 1px solid #222; }
+        .xterm-viewport::-webkit-scrollbar-thumb {
+            background: #555;
+            border-radius: 4px;
+            border: 2px solid #111;
+            min-height: 36px;
+        }
+        .xterm-viewport::-webkit-scrollbar-thumb:hover { background: #777; }
+        .xterm-viewport::-webkit-scrollbar-thumb:active { background: #0f0; }
+        #logs::-webkit-scrollbar { width: 10px; }
+        #logs::-webkit-scrollbar-track { background: #0a0a0a; }
+        #logs::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
     </style>
 </head>
 <body>
@@ -23,11 +40,13 @@
     <div id="terminal-container"></div>
     <div id="v86_screen" style="display: none"></div>
 
-    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
-    <script src="libv86.js"></script>
+    <script src="xterm.js?v=5.3.0"></script>
+    <script src="xterm-addon-fit.js?v=0.8.0"></script>
+    <script src="libv86.js?v=7.3.10-1"></script>
     <script>
         (function() {
+            const ASSET_VER = "7.3.10-3";
+            const bootStartMs = performance.now();
             const logsContainer = document.getElementById('logs');
             const status = document.getElementById('status');
             const urlParams = new URLSearchParams(window.location.search);
@@ -37,7 +56,7 @@
                 cursorBlink: true,
                 fontFamily: 'monospace',
                 fontSize: 14,
-                scrollback: 100000,
+                scrollback: 10000,
                 theme: {
                     background: '#000000',
                     foreground: '#cccccc',
@@ -46,11 +65,23 @@
                 convertEol: true
             });
             const fitAddon = new FitAddon.FitAddon();
+            const termContainer = document.getElementById('terminal-container');
             term.loadAddon(fitAddon);
-            term.open(document.getElementById('terminal-container'));
-            fitAddon.fit();
+            term.open(termContainer);
 
-            window.addEventListener('resize', () => fitAddon.fit());
+            let fitRaf = null;
+            function scheduleFit() {
+                if (fitRaf !== null) return;
+                fitRaf = requestAnimationFrame(() => {
+                    fitRaf = null;
+                    try { fitAddon.fit(); } catch {}
+                });
+            }
+            scheduleFit();
+            window.addEventListener('resize', scheduleFit);
+            if (typeof ResizeObserver !== 'undefined') {
+                new ResizeObserver(scheduleFit).observe(termContainer);
+            }
 
             function log(msg, type = '') {
                 const div = document.createElement('div');
@@ -75,6 +106,12 @@
 
             let telemetryLineBuffer = "";
             let pendingCores = null;
+            let emulator = null;
+            let systemReady = false;
+            let vmExited = false;
+            let statusEl = status;
+            let termInstance = term;
+
             function inspectSerialLine(rawLine) {
                 const line = rawLine.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
                 if (!line) return;
@@ -119,7 +156,8 @@
                 const leaseMatch = line.match(/udhcpc:\s*lease of\s+(\d+\.\d+\.\d+\.\d+)\s+obtained(?: from\s+(\d+\.\d+\.\d+\.\d+))?(?:,\s*lease time\s+(\d+))?/i);
                 if (leaseMatch) {
                     status.innerText = `vm online (net_ip: ${leaseMatch[1]})`;
-                    log(`dhcp lease obtained: ${leaseMatch[1]} (gw: ${leaseMatch[2] || 'n/a'})`, "success");
+                    status.style.color = "#0f0";
+                    log(`network ready: ${leaseMatch[1]} (gw: ${leaseMatch[2] || 'n/a'})`, "success");
                     emitTelemetry({
                         stage: "online",
                         ip: leaseMatch[1],
@@ -136,6 +174,16 @@
                     });
                 }
 
+                if (line === "__WASM_VM_READY__" && !systemReady) {
+                    systemReady = true;
+                    const elapsedSec = ((performance.now() - bootStartMs) / 1000).toFixed(2);
+                    log(`shell ready in ${elapsedSec}s (vim, view, man, dig pre-installed).`, "success");
+                    term.reset();
+                    term.focus();
+                    emitTelemetry({ stage: "online" });
+                    return;
+                }
+
                 if (line === "__WASM_VM_EXIT__" || line.includes("reboot: Power down") || line.includes("reboot: System halted")) {
                     handleVmExit("vm shell exited.");
                     return;
@@ -149,12 +197,6 @@
                     emitTelemetry({ stage: "online" });
                 }
             }
-
-            let emulator = null;
-            let systemReady = false;
-            let vmExited = false;
-            let statusEl = status;
-            let termInstance = term;
 
             function handleVmExit(reason = "vm shell exited.") {
                 if (vmExited) return;
@@ -189,7 +231,6 @@
             }
 
             function startVM() {
-                log("checking for v86 class...");
                 let StarterClass = window.V86Starter || (window.V86 && window.V86.V86Starter) || (typeof window.V86 === 'function' ? window.V86 : null);
 
                 if (!StarterClass) {
@@ -198,9 +239,8 @@
                     return;
                 }
 
-                log("success: v86 engine found.", "success");
                 status.innerText = "initializing vm...";
-                
+
                 try {
                     const ramOptionsMb = [512, 768, 1024];
                     const ramMb = ramOptionsMb[Math.floor(Math.random() * ramOptionsMb.length)];
@@ -214,14 +254,14 @@
                     log(`allocating ${ramMb}mb guest ram...`);
 
                     emulator = new StarterClass({
-                        wasm_path: "v86.wasm",
+                        wasm_path: `v86.wasm?v=${ASSET_VER}`,
                         memory_size: ramMb * 1024 * 1024,
                         vga_enabled: false,
-                        cmdline: "rw console=ttyS0 noapic nolapic acpi=off nomodeset loglevel=0",
-                        bios: { url: "seabios.bin" },
-                        vga_bios: { url: "vgabios.bin" },
-                        bzimage: { url: "vmlinuz-stable" },
-                        initrd: { url: "initramfs-stable" },
+                        cmdline: `rw quiet console=ttyS0 noapic nolapic acpi=off nomodeset loglevel=0 lpj=4000000 vm_ip=${vmIp} router_ip=${routerIp}`,
+                        bios: { url: `seabios.bin?v=${ASSET_VER}` },
+                        vga_bios: { url: `vgabios.bin?v=${ASSET_VER}` },
+                        bzimage: { url: `vmlinuz-stable?v=${ASSET_VER}` },
+                        initrd: { url: `initramfs-stable?v=${ASSET_VER}` },
                         hda: imagePath ? { url: imagePath } : undefined,
                         autostart: true,
                         net_device: {
@@ -233,14 +273,20 @@
                         screen_container: document.getElementById("v86_screen")
                     });
 
-                    log("emulator instance created. waiting for boot signals...");
-
-                    let bootCompleted = false;
-                    let serialBuffer = "";
+                    let sawSerial = false;
 
                     emulator.add_listener("serial0-output-byte", (byte) => {
                         if (vmExited) return;
                         const char = String.fromCharCode(byte);
+                        const wasReady = systemReady;
+
+                        if (!sawSerial) {
+                            sawSerial = true;
+                            status.innerText = "vm booting";
+                            status.style.color = "#0f0";
+                            log("booting linux 7.3 kernel...");
+                            emitTelemetry({ stage: "kernel_boot", ip: "booting..." });
+                        }
 
                         if (char === '\n' || char === '\r') {
                             if (telemetryLineBuffer.length > 0) {
@@ -257,92 +303,8 @@
 
                         if (vmExited) return;
 
-                        if (systemReady) {
+                        if (wasReady && systemReady) {
                             term.write(char);
-                            return;
-                        }
-
-                        serialBuffer += char;
-                        if (serialBuffer.length > 50) serialBuffer = serialBuffer.slice(-50);
-
-                        if (status.innerText !== "vm booting") {
-                            status.innerText = "vm booting";
-                            status.style.color = "#0f0";
-                            log("first serial output received. booting linux kernel in background...");
-                            emitTelemetry({ stage: "kernel_boot", ip: "booting..." });
-                        }
-
-                        if (!bootCompleted && serialBuffer.includes("~ # ")) {
-                            bootCompleted = true;
-                            log("root shell reached. initiating real deployment...", "success");
-                            
-                            setTimeout(() => {
-                                systemReady = true;
-                                term.reset();
-                                term.focus();
-                                const installCmd = "echo 0 > /proc/sys/kernel/printk; " +
-                                                  "clear; " +
-                                                  "nproc && free -h; " +
-                                                  "if [ -b /dev/hda ]; then " +
-                                                  "  echo 'found pre-installed storage. mounting environment...'; " +
-                                                  "  mkdir -p /opt; mount /dev/hda /opt; " +
-                                                  "  if [ -d /opt/proc ] || [ -d /opt/usr/local/bin ] || [ -d /opt/usr/local/lib ]; then " +
-                                                  "    echo 'starting secure local terminal...'; " +
-                                                  "    mkdir -p /opt/proc /opt/sys /opt/dev; " +
-                                                  "    mount -t proc /proc /opt/proc 2>/dev/null || true; " +
-                                                  "    mount -t sysfs /sys /opt/sys 2>/dev/null || true; " +
-                                                  "    mount --bind /dev /opt/dev 2>/dev/null || true; " +
-                                                  "    mkdir -p /opt/dev/pts; mount --bind /dev/pts /opt/dev/pts 2>/dev/null || true; " +
-                                                  "    echo ''; " +
-                                                  "    echo '========================================='; " +
-                                                  "    echo ' welcome to the pre-installed vm!'; " +
-                                                  "    echo ' no network connection required. '; " +
-                                                  "    echo '========================================='; " +
-                                                  "    echo ''; " +
-                                                  "    echo 'type \"help\" to see available commands.'; " +
-                                                  "    echo ''; " +
-                                                  "    chroot /opt /bin/bash; " +
-                                                  "  else " +
-                                                  "    echo 'restoring standard environment...'; " +
-                                                  "    if [ -d /opt/bin ]; then " +
-                                                  "      export PATH=$PATH:/opt/bin; " +
-                                                  "      echo 'environment restored from legacy storage.'; " +
-                                                  "      /bin/sh; " +
-                                                  "    else " +
-                                                  "      echo 'error: pre-installed environment not found.'; " +
-                                                  "      /bin/sh; " +
-                                                  "    fi; " +
-                                                  "  fi; " +
-                                                  "else " +
-                                                  "  echo 'no storage device found. running in memory.'; " +
-                                                  "  echo 'bringing up network interface eth0...'; " +
-                                                  "  ip link set lo up; " +
-                                                  "  ip link set eth0 up; " +
-                                                  "  udhcpc -i eth0 -t 5 -T 2 -n || echo 'udhcpc timed out; continuing offline...'; " +
-                                                  "  echo 'initializing package manager...'; " +
-                                                  "  mkdir -p /etc/apk /lib/apk/db /root; " +
-                                                  "  apk add --initdb; " +
-                                                  "  echo 'http://dl-cdn.alpinelinux.org/alpine/edge/main' > /etc/apk/repositories; " +
-                                                  "  echo 'http://dl-cdn.alpinelinux.org/alpine/edge/community' >> /etc/apk/repositories; " +
-                                                  "  apk --allow-untrusted update; " +
-                                                  "  export TERM=xterm; " +
-                                                  "  echo 'export PS1=\"~ # \"' > /root/.profile; " +
-                                                  "  export ENV=/root/.profile; " +
-                                                  "  exec setsid sh -c 'sh </dev/ttyS0 >/dev/ttyS0 2>&1; printf \"\\r\\n__WASM_%s__\\r\\n\" \"VM_EXIT\"; while :; do sleep 60; done' || sh; " +
-                                                  "fi; " +
-                                                  "printf \"\\r\\n__WASM_%s__\\r\\n\" \"VM_EXIT\"; " +
-                                                  "while :; do sleep 60; done\n";
-                                 let offset = 0;
-                                 const sendNextChunk = () => {
-                                     if (offset >= installCmd.length) return;
-                                     emulator.serial0_send(installCmd.slice(offset, offset + 128));
-                                     offset += 128;
-                                     if (offset < installCmd.length) {
-                                         setTimeout(sendNextChunk, 20);
-                                     }
-                                 };
-                                 sendNextChunk();
-                            }, 500);
                         }
                     });
 
@@ -358,7 +320,7 @@
                     });
 
                     emulator.add_listener("emulator-ready", () => {
-                        log("emulator ready event fired.", "success");
+                        log("emulator ready.", "success");
                     });
 
                     emulator.add_listener("emulator-stopped", () => {
@@ -374,7 +336,7 @@
             if (imagePath) {
                 log(`image path: ${imagePath}`);
             }
-            setTimeout(startVM, 100);
+            startVM();
         })();
     </script>
 </body>

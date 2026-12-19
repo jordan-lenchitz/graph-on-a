@@ -41,6 +41,9 @@ function isAllowedWispOrigin(origin) {
     if (host === 'localhost' || host === '127.0.0.1') {
       return parsed.protocol === 'http:' || parsed.protocol === 'https:';
     }
+    if (!process.env.K_SERVICE && host.endsWith('.cloudshell.dev')) {
+      return parsed.protocol === 'https:';
+    }
     return false;
   } catch {
     return false;
@@ -55,6 +58,16 @@ const port = process.env.PORT || 8080;
 
 app.use(cors());
 app.use(express.json());
+
+app.use('/vm', express.static(path.join(__dirname, 'dist', 'vm'), {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+  },
+}));
 
 app.use(express.static(path.join(__dirname, 'dist')));
 

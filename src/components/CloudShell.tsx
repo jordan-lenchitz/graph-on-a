@@ -605,9 +605,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({
     vm: async (_args, print, finish) => {
       print('booting v86 x86-to-wasm jit engine...');
       if (onVmStart) onVmStart();
-      await new Promise(r => setTimeout(r, 800));
       print('provisioning ephemeral webassembly vm...');
-      await new Promise(r => setTimeout(r, 1200));
       print(<div className="text-green">success: environment attached. entering wasm vm...</div>);
       print(
         <WasmVM
@@ -961,11 +959,8 @@ export const CloudShell: React.FC<CloudShellProps> = ({
 
   useEffect(() => {
     if (!initialCommand || hasRunInitialRef.current) return;
-    const timer = setTimeout(() => {
-      hasRunInitialRef.current = true;
-      runCommandRef.current(initialCommand);
-    }, 1000);
-    return () => clearTimeout(timer);
+    hasRunInitialRef.current = true;
+    runCommandRef.current(initialCommand);
   }, [initialCommand]);
 
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
