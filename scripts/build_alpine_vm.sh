@@ -307,10 +307,17 @@ for arg in $(cat /proc/cmdline 2>/dev/null); do
   esac
 done
 
-# Optional pre-installed disk image path (/dev/hda)
-if [ -b /dev/hda ]; then
+# Optional pre-installed disk image path (/dev/hda, /dev/sda, or /dev/vda)
+DISK_DEV=""
+for candidate in /dev/hda /dev/sda /dev/vda; do
+  if [ -b "$candidate" ]; then
+    DISK_DEV="$candidate"
+    break
+  fi
+done
+if [ -n "$DISK_DEV" ]; then
   mkdir -p /opt
-  mount /dev/hda /opt 2>/dev/null || true
+  mount "$DISK_DEV" /opt 2>/dev/null || true
   if [ -d /opt/proc ] || [ -d /opt/usr/local/bin ] || [ -d /opt/usr/local/lib ]; then
     mkdir -p /opt/proc /opt/sys /opt/dev /opt/dev/pts
     mount -t proc /proc /opt/proc 2>/dev/null || true
