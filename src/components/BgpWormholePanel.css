@@ -1,0 +1,209 @@
+.wormhole-panel {
+  position: fixed;
+  top: 72px;
+  right: 28px;
+  width: min(560px, 92vw);
+  z-index: 65;
+  border-color: #00eaff;
+  box-shadow: 0 0 24px rgba(0, 234, 255, 0.2);
+}
+
+.wormhole-header {
+  border-bottom: 1px solid #00eaff;
+  cursor: move;
+}
+
+.wormhole-header .cyan-dot {
+  background: #00eaff;
+  box-shadow: 0 0 8px #00eaff;
+}
+
+.wormhole-content {
+  padding: 10px;
+  background: #05070b;
+}
+
+.wormhole-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.wormhole-scene-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wormhole-right-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wormhole-quality-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.wormhole-q-btn {
+  background: transparent;
+  color: #7dd3fc;
+  border: 1px solid #1e3a5f;
+  padding: 2px 5px;
+  font-family: monospace;
+  font-size: 0.7rem;
+  cursor: pointer;
+  text-transform: lowercase;
+}
+
+.wormhole-q-btn:hover {
+  border-color: #00eaff;
+  color: #fff;
+}
+
+.wormhole-q-btn.active {
+  background: #0e7490;
+  color: #fff;
+  border-color: #00eaff;
+}
+
+.wormhole-color-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  font-family: monospace;
+  font-size: 0.72rem;
+}
+
+.wormhole-color-label {
+  color: #7dd3fc;
+  margin-right: 2px;
+}
+
+.wormhole-swatch {
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--swatch-color, #1e3a5f);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--swatch-color, #7dd3fc);
+  font-family: monospace;
+  font-size: 0.7rem;
+  font-weight: bold;
+  cursor: pointer;
+  text-transform: lowercase;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.wormhole-swatch:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 8px var(--swatch-color, #00eaff);
+}
+
+.wormhole-swatch.active {
+  background: var(--swatch-color, #00eaff);
+  color: #000;
+  box-shadow: 0 0 10px var(--swatch-color, #00eaff);
+}
+
+.wormhole-swatch.rainbow {
+  border-color: #f472b6;
+  background: linear-gradient(90deg, #ff2e3b, #ff8811, #ffe135, #00ff66, #00b4ff, #6366f1, #d946ef);
+  color: #000;
+}
+
+.wormhole-swatch.rainbow.active {
+  box-shadow: 0 0 12px rgba(244, 114, 182, 0.9);
+  outline: 1px solid #fff;
+}
+
+.wormhole-tab-btn,
+.wormhole-reset-btn {
+  background: transparent;
+  color: #7dd3fc;
+  border: 1px solid #1e3a5f;
+  padding: 3px 8px;
+  font-family: monospace;
+  font-size: 0.75rem;
+  cursor: pointer;
+  text-transform: lowercase;
+}
+
+.wormhole-tab-btn:hover,
+.wormhole-reset-btn:hover {
+  border-color: #00eaff;
+  color: #fff;
+}
+
+.wormhole-tab-btn.active {
+  background: #00eaff;
+  color: #000;
+  border-color: #00eaff;
+  font-weight: bold;
+}
+
+.wormhole-viewport {
+  position: relative;
+  width: 100%;
+  height: min(330px, 44vh);
+  background: #020408;
+  border: 1px solid #164e63;
+  overflow: hidden;
+}
+
+.wormhole-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.wormhole-canvas:active {
+  cursor: grabbing;
+}
+
+.wormhole-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  text-align: center;
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+
+.wormhole-hud-overlay {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  font-family: monospace;
+  font-size: 0.7rem;
+  color: rgba(200, 248, 255, 0.85);
+  text-shadow: 0 1px 4px #000;
+}
+
+.wormhole-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-family: monospace;
+  font-size: 0.72rem;
+  color: #7dd3fc;
+  flex-wrap: wrap;
+}

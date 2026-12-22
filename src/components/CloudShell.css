@@ -13,6 +13,36 @@
   text-align: left;
 }
 
+.cloud-shell-container.cloud-shell-floating {
+  bottom: auto;
+  border: 1px solid #8ab4f8;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72), 0 0 18px rgba(138, 180, 248, 0.2);
+}
+
+.cloud-shell-container.cloud-shell-floating .cloud-shell-header {
+  cursor: move;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.cloud-shell-float-btn {
+  font-size: 1rem;
+}
+
+.cloud-shell-corner-resizer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, rgba(138, 180, 248, 0.6) 50%, rgba(138, 180, 248, 0.6) 62%, transparent 62%, transparent 74%, rgba(138, 180, 248, 0.85) 74%);
+}
+
 .cloud-shell-resizer {
   height: 5px;
   background-color: #5f6368;

@@ -31,7 +31,10 @@ import ChaosPanelRaw from './ChaosPanel.tsx?raw';
 import NerdHomeRaw from '../NerdHome.tsx?raw';
 import Sha257Raw from '../utils/sha257.ts?raw';
 import QuineCodeBlockRaw from './QuineCodeBlock.tsx?raw';
+import BgpWormholePanelRaw from './BgpWormholePanel.tsx?raw';
+import CrtOverlayRaw from './CrtOverlay.tsx?raw';
 import ReadntmeRaw from '../../public/readntme.txt?raw';
+import type { WormholeScene } from './BgpWormholePanel';
 import './CloudShell.css';
 
 interface CloudShellProps {
@@ -50,6 +53,11 @@ interface CloudShellProps {
   onClearRecursive?: () => void;
   onShowBouncingSlop?: () => void;
   onHideBouncingSlop?: () => void;
+  onShowWormhole?: (scene?: WormholeScene) => void;
+  onHideWormhole?: () => void;
+  onShowCrt?: () => void;
+  onHideCrt?: () => void;
+  onDegaussCrt?: () => void;
   initialCommand?: string;
 }
 
@@ -83,6 +91,16 @@ const QUINE_FILES: Record<string, { path: string; source: string; aliases: strin
     path: 'src/components/QuineCodeBlock.tsx',
     source: QuineCodeBlockRaw,
     aliases: ['quineblock', 'quinecodeblock', 'quinecodeblock.tsx'],
+  },
+  'bgpwormholepanel.tsx': {
+    path: 'src/components/BgpWormholePanel.tsx',
+    source: BgpWormholePanelRaw,
+    aliases: ['wormhole', 'shader', 'glsl', 'bgpwormholepanel', 'bgpwormholepanel.tsx'],
+  },
+  'crtoverlay.tsx': {
+    path: 'src/components/CrtOverlay.tsx',
+    source: CrtOverlayRaw,
+    aliases: ['crt', 'cosmic_rays', 'crtoverlay', 'crtoverlay.tsx'],
   },
   'readntme.txt': {
     path: 'public/readntme.txt',
@@ -182,6 +200,31 @@ function detectClientEnvironment() {
   return { ua, browser, os, formFactor, timezone, language, viewport };
 }
 
+type FloatRect = { x: number; y: number; width: number; height: number };
+
+function clampFloatRect(rect: FloatRect): FloatRect {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const width = Math.max(Math.min(340, vw - 16), Math.min(rect.width, vw - 16));
+  const height = Math.max(Math.min(220, vh - 16), Math.min(rect.height, vh - 16));
+  const x = Math.max(8, Math.min(rect.x, Math.max(8, vw - width - 8)));
+  const y = Math.max(8, Math.min(rect.y, Math.max(8, vh - 44)));
+  return { x, y, width, height };
+}
+
+function getDefaultFloatRect(): FloatRect {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const width = Math.min(820, Math.max(340, Math.round(vw * 0.85)));
+  const height = Math.min(520, Math.max(240, Math.round(vh * 0.68)));
+  return clampFloatRect({
+    x: Math.round((vw - width) / 2),
+    y: Math.round(Math.max(24, (vh - height) / 2)),
+    width,
+    height,
+  });
+}
+
 export const CloudShell: React.FC<CloudShellProps> = ({
   onClose,
   onSlopChange,
@@ -198,6 +241,11 @@ export const CloudShell: React.FC<CloudShellProps> = ({
   onClearRecursive,
   onShowBouncingSlop,
   onHideBouncingSlop,
+  onShowWormhole,
+  onHideWormhole,
+  onShowCrt,
+  onHideCrt,
+  onDegaussCrt,
   initialCommand,
 }) => {
   const [history, setHistory] = useState<(React.ReactNode)[]>([
@@ -221,11 +269,46 @@ export const CloudShell: React.FC<CloudShellProps> = ({
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [shellHeight, setShellHeight] = useState(67);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isFloating, setIsFloating] = useState(false);
+  const [floatRect, setFloatRect] = useState<FloatRect | null>(null);
   const [bpLevel, setBpLevel] = useState(0);
   const [isWaitingForPassword, setIsWaitingForPassword] = useState(false);
   const [onPasswordSubmit, setOnPasswordSubmit] = useState<((val: string) => void) | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const floatDragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
+  const floatResizeRef = useRef<{ active: boolean; startX: number; startY: number; origW: number; origH: number }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    origW: 0,
+    origH: 0,
+  });
+
+  const enterFloatMode = () => {
+    setFloatRect(prev => clampFloatRect(prev ?? getDefaultFloatRect()));
+    setIsFloating(true);
+    setIsMinimized(false);
+  };
+
+  const exitFloatMode = () => {
+    setIsFloating(false);
+  };
+
+  useEffect(() => {
+    if (!isFloating) return;
+    const handleViewportResize = () => {
+      setFloatRect(prev => (prev ? clampFloatRect(prev) : getDefaultFloatRect()));
+    };
+    window.addEventListener('resize', handleViewportResize);
+    return () => window.removeEventListener('resize', handleViewportResize);
+  }, [isFloating]);
 
   const emitVmOffline = () => {
     window.postMessage({
@@ -354,6 +437,9 @@ export const CloudShell: React.FC<CloudShellProps> = ({
         { cmd: 'osi', color: '#38bdf8', desc: 'spawns the colorful 7 layer osi absurdity panel.' },
         { cmd: 'telemetry', color: '#4ade80', desc: 'opens the openstack cluster telemetry debug window.' },
         { cmd: 'vm', color: '#a3e635', desc: 'provisions an ephemeral webassembly vm.' },
+        { cmd: 'float / dock', color: '#8ab4f8', desc: 'toggles cloudshell between a floating draggable window and bottom drawer.' },
+        { cmd: 'wormhole [scene]', color: '#00eaff', desc: 'opens the webgl2 3d raymarcher (bgp / monolith / slop / clear).' },
+        { cmd: 'crt [off|degauss]', color: '#4ade80', desc: 'toggles the webgl2 crt + cosmic-ray bit-flip viewport overlay.' },
         { cmd: 'horse', color: '#fb923c', desc: 'fires up the equine categorization engine (100% urine free).' },
         { cmd: 'cowardly', color: '#f87171', desc: 'spawns the cowardly button in the viewport (or "cowardly clear" to contain it again).' },
         { cmd: 'recursive', color: '#38bdf8', desc: 'spawns the 15-layer fractal recursive background (or "recursive clear" to collapse).' },
@@ -535,6 +621,73 @@ export const CloudShell: React.FC<CloudShellProps> = ({
     slidingslop: async (args, print, finish) => commands.sliding_slop(args, print, finish),
     bouncing_slop: async (args, print, finish) => commands.sliding_slop(args, print, finish),
     bouncingslop: async (args, print, finish) => commands.sliding_slop(args, print, finish),
+    wormhole: async (args, print, finish) => {
+      const sub = args[0]?.toLowerCase();
+      if (sub === 'clear' || sub === 'off' || sub === 'close' || sub === 'hide') {
+        if (onHideWormhole) onHideWormhole();
+        print(<div className="text-green">[wormhole] webgl2 raymarcher collapsed. gpu context released.</div>);
+        finish();
+        return;
+      }
+      let targetScene: WormholeScene | undefined;
+      if (sub === 'bgp' || sub === 'tunnel' || sub === 'wormhole') targetScene = 'bgp';
+      else if (sub === 'monolith' || sub === 'rack' || sub === 'rack3d' || sub === 'cloud') targetScene = 'monolith';
+      else if (sub === 'slop' || sub === 'menger' || sub === 'fractal') targetScene = 'slop';
+      else if (sub) {
+        print('usage: wormhole [bgp|monolith|slop|clear]');
+        finish();
+        return;
+      }
+      print(`[wormhole] compiling glsl es 3.00 raymarcher (scene: ${targetScene || 'bgp'})...`);
+      await new Promise(r => setTimeout(r, 220));
+      if (onShowWormhole) onShowWormhole(targetScene);
+      print(
+        <div className="text-cyan">
+          success: webgl2 3d shader panel active (drag to orbit/steer, scroll to warp; run &quot;wormhole clear&quot; to close).
+        </div>
+      );
+      finish();
+    },
+    shader: async (args, print, finish) => commands.wormhole(args, print, finish),
+    rack3d: async (_args, print, finish) => commands.wormhole(['monolith'], print, finish),
+    crt: async (args, print, finish) => {
+      const sub = args[0]?.toLowerCase();
+      if (sub === 'off' || sub === 'clear' || sub === 'close' || sub === 'disable') {
+        if (onHideCrt) onHideCrt();
+        print(<div className="text-green">[crt] phosphor scanline &amp; cosmic-ray overlay disabled.</div>);
+        finish();
+        return;
+      }
+      if (sub === 'degauss' || sub === 'deg' || sub === 'zap') {
+        if (onDegaussCrt) onDegaussCrt();
+        print(<div className="text-cyan">[crt] *BZZZT-THUNK* magnetic degauss coil fired across viewport.</div>);
+        finish();
+        return;
+      }
+      print('[crt] warming up cathode ray tube & cosmic-ray bit-flip detector...');
+      await new Promise(r => setTimeout(r, 220));
+      if (onShowCrt) onShowCrt();
+      print(
+        <div className="text-green">
+          success: webgl2 crt overlay active (try &quot;crt degauss&quot; or &quot;crt off&quot;; cosmic rays spike during osi_panic).
+        </div>
+      );
+      finish();
+    },
+    cosmic_rays: async (args, print, finish) => commands.crt(args, print, finish),
+    degauss: async (_args, print, finish) => commands.crt(['degauss'], print, finish),
+    float: (_args, print, finish) => {
+      enterFloatMode();
+      print(<div className="text-cyan">[cloudshell] detached into floating draggable window (drag header, resize bottom-right corner, or run &quot;dock&quot;).</div>);
+      finish();
+    },
+    popout: (args, print, finish) => commands.float(args, print, finish),
+    undock: (args, print, finish) => commands.float(args, print, finish),
+    dock: (_args, print, finish) => {
+      exitFloatMode();
+      print(<div className="text-green">[cloudshell] docked back to bottom drawer.</div>);
+      finish();
+    },
     osi_panic: async (_args, print, finish) => {
       print('[osi_panic] CRITICAL: BGP ROUTE FLAPPING DETECTED ON LAYER 3.');
       await new Promise(r => setTimeout(r, 300));
@@ -1006,19 +1159,136 @@ export const CloudShell: React.FC<CloudShellProps> = ({
     }
   };
 
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isFloating || !e.isPrimary) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button, .cloud-shell-controls')) return;
+    const current = floatRect ?? getDefaultFloatRect();
+    floatDragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: current.x,
+      origY: current.y,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!floatDragRef.current.active || !e.isPrimary) return;
+    const dx = e.clientX - floatDragRef.current.startX;
+    const dy = e.clientY - floatDragRef.current.startY;
+    setFloatRect(prev => {
+      const base = prev ?? getDefaultFloatRect();
+      return clampFloatRect({
+        ...base,
+        x: floatDragRef.current.origX + dx,
+        y: floatDragRef.current.origY + dy,
+      });
+    });
+  };
+
+  const handleHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!floatDragRef.current.active) return;
+    floatDragRef.current.active = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture was already released
+    }
+  };
+
+  const handleHeaderDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button, .cloud-shell-controls')) return;
+    if (isFloating) {
+      exitFloatMode();
+    } else {
+      enterFloatMode();
+    }
+  };
+
+  const handleCornerResizeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isFloating || !e.isPrimary) return;
+    e.stopPropagation();
+    const current = floatRect ?? getDefaultFloatRect();
+    floatResizeRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origW: current.width,
+      origH: current.height,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleCornerResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!floatResizeRef.current.active || !e.isPrimary) return;
+    const dx = e.clientX - floatResizeRef.current.startX;
+    const dy = e.clientY - floatResizeRef.current.startY;
+    setFloatRect(prev => {
+      const base = prev ?? getDefaultFloatRect();
+      return clampFloatRect({
+        ...base,
+        width: floatResizeRef.current.origW + dx,
+        height: floatResizeRef.current.origH + dy,
+      });
+    });
+  };
+
+  const handleCornerResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!floatResizeRef.current.active) return;
+    floatResizeRef.current.active = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture was already released
+    }
+  };
+
+  const containerStyle: React.CSSProperties | undefined = isFloating && floatRect
+    ? {
+        left: `${floatRect.x}px`,
+        top: `${floatRect.y}px`,
+        width: `${floatRect.width}px`,
+        height: isMinimized ? 'auto' : `${floatRect.height}px`,
+      }
+    : isMinimized
+      ? undefined
+      : { height: `calc(var(--vh, 1vh) * ${shellHeight})` };
+
   return (
     <div
-      className={`cloud-shell-container ${isMinimized ? 'cloud-shell-minimized' : ''}`}
-      style={isMinimized ? undefined : { height: `calc(var(--vh, 1vh) * ${shellHeight})` }}
+      className={`cloud-shell-container ${isFloating ? 'cloud-shell-floating' : ''} ${isMinimized ? 'cloud-shell-minimized' : ''}`}
+      style={containerStyle}
     >
-      <div 
-        className="cloud-shell-resizer" 
-        onMouseDown={handleMouseDown}
-        onTouchStart={handleTouchStart}
-      />
-      <div className="cloud-shell-header">
+      {!isFloating && (
+        <div
+          className="cloud-shell-resizer"
+          onMouseDown={handleMouseDown}
+          onTouchStart={handleTouchStart}
+        />
+      )}
+      <div
+        className="cloud-shell-header"
+        onPointerDown={handleHeaderPointerDown}
+        onPointerMove={handleHeaderPointerMove}
+        onPointerUp={handleHeaderPointerUp}
+        onPointerCancel={handleHeaderPointerUp}
+        onDoubleClick={handleHeaderDoubleClick}
+        title={isFloating ? 'drag to move · double-click to dock' : 'double-click to float'}
+      >
         <span>jordan lenchitz cloud shell - https://jordanlenchitz.xyz</span>
         <div className="cloud-shell-controls">
+          <button
+            type="button"
+            onClick={() => (isFloating ? exitFloatMode() : enterFloatMode())}
+            className="cloud-shell-ctrl-btn cloud-shell-float-btn"
+            title={isFloating ? 'dock cloud shell to bottom' : 'pop out cloud shell as floating window'}
+            aria-label={isFloating ? 'dock cloud shell to bottom' : 'pop out cloud shell as floating window'}
+          >
+            {isFloating ? '⬓' : '⧉'}
+          </button>
           <button
             type="button"
             onClick={() => setIsMinimized(prev => !prev)}
@@ -1059,6 +1329,16 @@ export const CloudShell: React.FC<CloudShellProps> = ({
         )}
         {isExecuting && !isWaitingForPassword && <div className="cursor-blink">█</div>}
       </div>
+      {isFloating && !isMinimized && (
+        <div
+          className="cloud-shell-corner-resizer"
+          onPointerDown={handleCornerResizeDown}
+          onPointerMove={handleCornerResizeMove}
+          onPointerUp={handleCornerResizeUp}
+          onPointerCancel={handleCornerResizeUp}
+          title="drag to resize"
+        />
+      )}
     </div>
   );
 };

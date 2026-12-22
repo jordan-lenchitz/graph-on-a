@@ -12,12 +12,15 @@ import { SystemCorePanel } from './components/SystemCorePanel';
 import { SLOP_THEMES } from './components/LifeSlop/themes';
 import { ZeroTrustAuth } from './components/ZeroTrustAuth';
 import { QuineCodeBlock } from './components/QuineCodeBlock';
+import type { WormholeScene } from './components/BgpWormholePanel';
 import NerdHomeRaw from './NerdHome.tsx?raw';
 import './NerdHome.css';
 
 const CloudShell = lazy(() => import('./components/CloudShell').then(m => ({ default: m.CloudShell })));
 const LifeSlop = lazy(() => import('./components/LifeSlop/LifeSlop').then(m => ({ default: m.LifeSlop })));
 const HorseEngine = lazy(() => import('./components/HorseEngine').then(m => ({ default: m.HorseEngine })));
+const BgpWormholePanel = lazy(() => import('./components/BgpWormholePanel').then(m => ({ default: m.BgpWormholePanel })));
+const CrtOverlay = lazy(() => import('./components/CrtOverlay').then(m => ({ default: m.CrtOverlay })));
 
 const ALLITERATIVE_NAMES = [
   'anxious-aardvark', 'agile-albatross', 'angry-alligator', 'awesome-armadillo', 'active-antelope',
@@ -75,6 +78,10 @@ export const NerdHome: React.FC = () => {
   const [showOpenStack, setShowOpenStack] = useState(false);
   const [showHorse, setShowHorse] = useState(false);
   const [showSondheim, setShowSondheim] = useState(false);
+  const [showWormhole, setShowWormhole] = useState(false);
+  const [wormholeScene, setWormholeScene] = useState<WormholeScene>('bgp');
+  const [showCrt, setShowCrt] = useState(false);
+  const [crtDegaussNonce, setCrtDegaussNonce] = useState(0);
   const [lifeTheme, setLifeTheme] = useState(() => initialUrlParams.theme || 'gt.m');
   const [slopSpeed, setSlopSpeed] = useState(15);
   const [isPanicked, setIsPanicked] = useState(false);
@@ -149,6 +156,28 @@ export const NerdHome: React.FC = () => {
   const handleClearRecursive = useCallback(() => {
     setShowRecursive(false);
     setMaxDepth(0);
+  }, []);
+
+  const handleShowWormhole = useCallback((scene?: WormholeScene) => {
+    if (scene) setWormholeScene(scene);
+    setShowWormhole(true);
+  }, []);
+
+  const handleHideWormhole = useCallback(() => {
+    setShowWormhole(false);
+  }, []);
+
+  const handleShowCrt = useCallback(() => {
+    setShowCrt(true);
+  }, []);
+
+  const handleHideCrt = useCallback(() => {
+    setShowCrt(false);
+  }, []);
+
+  const handleDegaussCrt = useCallback(() => {
+    setShowCrt(true);
+    setCrtDegaussNonce(n => n + 1);
   }, []);
 
   const toggleTerminal = useCallback(() => {
@@ -396,6 +425,11 @@ export const NerdHome: React.FC = () => {
             onClearRecursive={handleClearRecursive}
             onShowBouncingSlop={() => setShowBouncingSlop(true)}
             onHideBouncingSlop={() => setShowBouncingSlop(false)}
+            onShowWormhole={handleShowWormhole}
+            onHideWormhole={handleHideWormhole}
+            onShowCrt={handleShowCrt}
+            onHideCrt={handleHideCrt}
+            onDegaussCrt={handleDegaussCrt}
             initialCommand={initialCmd}
           />
         </Suspense>
@@ -413,6 +447,25 @@ export const NerdHome: React.FC = () => {
       {showHorse && (
         <Suspense fallback={<div className="loading-overlay">loading horse engine...</div>}>
           <HorseEngine onClose={() => setShowHorse(false)} />
+        </Suspense>
+      )}
+
+      {showWormhole && (
+        <Suspense fallback={<div className="loading-overlay">compiling webgl2 shaders...</div>}>
+          <BgpWormholePanel
+            scene={wormholeScene}
+            onSceneChange={setWormholeScene}
+            activeRegion={regionInfo.region}
+            isPanicked={isPanicked}
+            maxDepth={maxDepth}
+            onClose={handleHideWormhole}
+          />
+        </Suspense>
+      )}
+
+      {showCrt && (
+        <Suspense fallback={null}>
+          <CrtOverlay isPanicked={isPanicked} degaussNonce={crtDegaussNonce} />
         </Suspense>
       )}
 
