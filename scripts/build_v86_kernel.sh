@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build a custom minimal 32-bit x86 (i686) Linux 7.3.x kernel for v86.
+# Build a custom minimal 32-bit x86 (i686) Linux 7.4.x kernel for v86.
 # Outputs: public/vm/vmlinuz-stable
 #
 # Usage:
 #   ./scripts/build_v86_kernel.sh
-#   KVER=7.3.10 ./scripts/build_v86_kernel.sh
+#   KVER=7.4 ./scripts/build_v86_kernel.sh
 
-KVER="${KVER:-7.3.10}"
+KVER="${KVER:-7.4}"
 MAJOR="${KVER%%.*}"
 TARBALL="linux-${KVER}.tar.xz"
 URL="https://cdn.kernel.org/pub/linux/kernel/v${MAJOR}.x/${TARBALL}"

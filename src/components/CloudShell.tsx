@@ -40,7 +40,7 @@ import './CloudShell.css';
 interface CloudShellProps {
   onClose: () => void;
   onSlopChange?: (speed: number) => void;
-  onVmStart?: () => void;
+  onVmStart?: (requestedHostname?: string) => string | void;
   onShowOsi?: () => void;
   onShowOpenStack?: () => void;
   onShowHorse?: () => void;
@@ -437,7 +437,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({
         { cmd: 'osi', color: '#38bdf8', desc: 'spawns the colorful 7 layer osi absurdity panel.' },
         { cmd: 'telemetry', color: '#4ade80', desc: 'opens the openstack cluster telemetry debug window.' },
         { cmd: 'vm', color: '#a3e635', desc: 'provisions an ephemeral webassembly vm.' },
-        { cmd: 'float / dock', color: '#8ab4f8', desc: 'toggles cloudshell between a floating draggable window and bottom drawer.' },
+        { cmd: 'float / dock', color: '#8ab4f8', desc: 'toggles cloud shell between a floating draggable window and bottom drawer.' },
         { cmd: 'wormhole [scene]', color: '#00eaff', desc: 'opens the webgl2 3d raymarcher (bgp / monolith / slop / clear).' },
         { cmd: 'crt [off|degauss]', color: '#4ade80', desc: 'toggles the webgl2 crt + cosmic-ray bit-flip viewport overlay.' },
         { cmd: 'horse', color: '#fb923c', desc: 'fires up the equine categorization engine (100% urine free).' },
@@ -455,7 +455,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({
         { cmd: 'void_ping', color: '#818cf8', desc: 'sends an icmp packet to a nonexistent dimension.' },
         { cmd: 'entropy_sync', color: '#22d3ee', desc: 'syncs jitter with the cosmic microwave background.' },
         { cmd: 'root_access', color: '#fdba74', desc: 'grants full administrative privileges over a virtual toaster.' },
-        { cmd: 'whoami', color: '#4ade80', desc: 'learn about who you are (in this cloudshell).' },
+        { cmd: 'whoami', color: '#4ade80', desc: 'learn about who you are (in this cloud shell).' },
       ];
       print([
         <div key="header">available commands:</div>,
@@ -678,14 +678,14 @@ export const CloudShell: React.FC<CloudShellProps> = ({
     degauss: async (_args, print, finish) => commands.crt(['degauss'], print, finish),
     float: (_args, print, finish) => {
       enterFloatMode();
-      print(<div className="text-cyan">[cloudshell] detached into floating draggable window (drag header, resize bottom-right corner, or run &quot;dock&quot;).</div>);
+      print(<div className="text-cyan">[cloud shell] detached into floating draggable window (drag header, resize bottom-right corner, or run &quot;dock&quot;).</div>);
       finish();
     },
     popout: (args, print, finish) => commands.float(args, print, finish),
     undock: (args, print, finish) => commands.float(args, print, finish),
     dock: (_args, print, finish) => {
       exitFloatMode();
-      print(<div className="text-green">[cloudshell] docked back to bottom drawer.</div>);
+      print(<div className="text-green">[cloud shell] docked back to bottom drawer.</div>);
       finish();
     },
     osi_panic: async (_args, print, finish) => {
@@ -755,14 +755,15 @@ export const CloudShell: React.FC<CloudShellProps> = ({
       }
       finish();
     },
-    vm: async (_args, print, finish) => {
+    vm: async (args, print, finish) => {
       print('booting v86 x86-to-wasm jit engine...');
-      if (onVmStart) onVmStart();
+      const vmHostname = onVmStart ? (onVmStart(args[0]) || undefined) : undefined;
       print('provisioning ephemeral webassembly vm...');
       print(<div className="text-green">success: environment attached. entering wasm vm...</div>);
       print(
         <WasmVM
           imagePath=""
+          hostname={vmHostname}
           onExit={() => {
             print(<div className="text-muted">[vm] exited wasm vm session. returned to cloud shell.</div>);
             setTimeout(() => inputRef.current?.focus(), 0);
@@ -1023,7 +1024,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({
     },
 
     whoami: async (_args, print, finish) => {
-      print(<div className="text-green" style={{ fontWeight: 'bold' }}>website_visitor</div>);
+      print(<div className="text-green" style={{ fontWeight: 'bold' }}>website visitor</div>);
       print(<div className="text-muted">probing edge headers, ip stack, and client fingerprint...</div>);
 
       const [serverInfo, v4Probe, v6Probe] = await Promise.all([
@@ -1089,7 +1090,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({
     if (!trimmed) return;
 
     const [cmdName, ...args] = trimmed.split(' ');
-    setHistory(prev => [...prev, <div key={Date.now()}><span className="prompt">website_visitor@cloudshell:~$ </span>{trimmed}</div>]);
+    setHistory(prev => [...prev, <div key={Date.now()}><span className="prompt">website visitor@cloud shell:~$ </span>{trimmed}</div>]);
 
     const handler = commands[cmdName];
     if (handler) {
@@ -1315,7 +1316,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({
         ))}
         {(!isExecuting || isWaitingForPassword) && (
           <div className="input-line">
-            <span className="prompt">{isWaitingForPassword ? 'password: ' : 'website_visitor@cloudshell:~$ '}</span>
+            <span className="prompt">{isWaitingForPassword ? 'password: ' : 'website visitor@cloud shell:~$ '}</span>
             <input 
               ref={inputRef}
               type={isWaitingForPassword ? 'password' : 'text'} 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { DraggablePanel } from './DraggablePanel';
 import { QuineCodeBlock } from './QuineCodeBlock';
 import SystemCorePanelRaw from './SystemCorePanel.tsx?raw';
@@ -27,6 +27,35 @@ export const SystemCorePanel: React.FC<SystemCorePanelProps> = ({
   region = 'us-central1-gen2',
 }) => {
   const [vmUptime, setVmUptime] = useState(0);
+  const nameRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const fitHostname = () => {
+      const el = nameRef.current;
+      if (!el) return;
+      el.style.fontSize = '';
+      if (el.clientWidth === 0 || el.scrollWidth <= el.clientWidth) return;
+
+      const basePx = parseFloat(window.getComputedStyle(el).fontSize) || 12;
+      let nextPx = Math.max(8, Math.floor((basePx * (el.clientWidth / el.scrollWidth)) * 2) / 2);
+      el.style.fontSize = `${nextPx}px`;
+
+      let guard = 0;
+      while (el.scrollWidth > el.clientWidth && nextPx > 8 && guard < 8) {
+        nextPx = Math.max(8, nextPx - 0.5);
+        el.style.fontSize = `${nextPx}px`;
+        guard += 1;
+      }
+    };
+
+    fitHostname();
+
+    const headerEl = nameRef.current?.parentElement;
+    if (!headerEl || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fitHostname);
+    observer.observe(headerEl);
+    return () => observer.disconnect();
+  }, [systemName, vmStatus, vmStage]);
 
   useEffect(() => {
     if (vmStatus !== 'online') return;
@@ -87,8 +116,17 @@ export function attachV86SerialDhcpBridge(emulator: any): void {
     <DraggablePanel className={`system-core-panel ${vmStatus === 'online' ? 'border-green' : ''}`}>
       <div className="panel-header">
         <span className={`dot ${vmStatus === 'online' ? 'green-dot' : 'red-dot'}`}></span>
-        <span className={vmStatus === 'online' ? 'text-green' : 'text-red'}>{systemName}</span>
-        <span className={`header-right ${vmStatus === 'online' ? 'text-green' : 'text-muted'}`}>
+        <span
+          ref={nameRef}
+          className={vmStatus === 'online' ? 'text-green' : 'text-red'}
+          title={systemName}
+        >
+          {systemName}
+        </span>
+        <span
+          className={`header-right ${vmStatus === 'online' ? 'text-green' : 'text-muted'}`}
+          style={{ flexShrink: 0 }}
+        >
           {vmStatus === 'online' && vmStage !== 'online' ? vmStage : vmStatus}
         </span>
       </div>

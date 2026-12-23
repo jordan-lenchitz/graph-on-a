@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 
 interface WasmVMProps {
   imagePath: string;
+  hostname?: string;
   onExit?: () => void;
 }
 
-export const WasmVM: React.FC<WasmVMProps> = ({ imagePath, onExit }) => {
+export const WasmVM: React.FC<WasmVMProps> = ({ imagePath, hostname, onExit }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const onExitRef = useRef(onExit);
   const exitedRef = useRef(false);
@@ -61,7 +62,7 @@ export const WasmVM: React.FC<WasmVMProps> = ({ imagePath, onExit }) => {
       </div>
       <iframe
         ref={iframeRef}
-        src={`/vm/index.html?image=${encodeURIComponent(imagePath)}`}
+        src={`/vm/index.html?image=${encodeURIComponent(imagePath)}${hostname ? `&hostname=${encodeURIComponent(hostname)}` : ''}`}
         style={{ width: '100%', height: '600px', minHeight: '400px', resize: 'vertical', overflow: 'auto', border: 'none' }}
         title="WASM VM"
       />

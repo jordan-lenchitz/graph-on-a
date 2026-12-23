@@ -45,12 +45,17 @@
     <script src="libv86.js?v=7.3.10-1"></script>
     <script>
         (function() {
-            const ASSET_VER = "7.3.10-4";
+            const ASSET_VER = "7.4-2";
             const bootStartMs = performance.now();
             const logsContainer = document.getElementById('logs');
             const status = document.getElementById('status');
             const urlParams = new URLSearchParams(window.location.search);
             const imagePath = urlParams.get('image');
+            const vmHostname = (urlParams.get('hostname') || '')
+                .toLowerCase()
+                .replace(/[^a-z0-9-]/g, '')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 63);
 
             const term = new Terminal({
                 cursorBlink: true,
@@ -257,7 +262,7 @@
                         wasm_path: `v86.wasm?v=${ASSET_VER}`,
                         memory_size: ramMb * 1024 * 1024,
                         vga_enabled: false,
-                        cmdline: `rw quiet console=ttyS0 noapic nolapic acpi=off nomodeset loglevel=0 lpj=4000000 vm_ip=${vmIp} router_ip=${routerIp}`,
+                        cmdline: `rw quiet console=ttyS0 noapic nolapic acpi=off nomodeset loglevel=0 lpj=4000000 vm_ip=${vmIp} router_ip=${routerIp}${vmHostname ? ` vm_hostname=${vmHostname}` : ''}`,
                         bios: { url: `seabios.bin?v=${ASSET_VER}` },
                         vga_bios: { url: `vgabios.bin?v=${ASSET_VER}` },
                         bzimage: { url: `vmlinuz-stable?v=${ASSET_VER}` },
@@ -284,7 +289,7 @@
                             sawSerial = true;
                             status.innerText = "vm booting";
                             status.style.color = "#0f0";
-                            log("booting linux 7.3 kernel...");
+                            log("booting linux 7.4 kernel...");
                             emitTelemetry({ stage: "kernel_boot", ip: "booting..." });
                         }
 

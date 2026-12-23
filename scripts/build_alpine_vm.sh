@@ -228,8 +228,76 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export HOME=/root
 export TERM=xterm
 export PAGER=less
-export PS1='~ # '
+export PS1='\u@\h:\w# '
 EOF
+
+mkdir -p "$ROOTFS/usr/local/bin"
+cat > "$ROOTFS/usr/local/bin/uname" << 'EOF'
+#!/bin/sh
+# Wrapper over BusyBox uname that populates -p (from /proc/cpuinfo) and -i (i386)
+needs_custom=0
+for arg in "$@"; do
+  case "$arg" in
+    --processor|--hardware-platform) needs_custom=1 ;;
+    --*) ;;
+    -*p*|-*i*) needs_custom=1 ;;
+  esac
+done
+[ "$needs_custom" -eq 0 ] && exec /bin/uname "$@"
+
+get_proc() {
+  p=$(awk -F': *' '/^model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null)
+  [ -n "$p" ] && printf '%s' "$p" || /bin/uname -m
+}
+
+s=0; n=0; r=0; v=0; m=0; p=0; i=0; o=0
+for arg in "$@"; do
+  case "$arg" in
+    --all) s=1; n=1; r=1; v=1; m=1; p=1; i=1; o=1 ;;
+    --kernel-name) s=1 ;;
+    --nodename) n=1 ;;
+    --kernel-release) r=1 ;;
+    --kernel-version) v=1 ;;
+    --machine) m=1 ;;
+    --processor) p=1 ;;
+    --hardware-platform) i=1 ;;
+    --operating-system) o=1 ;;
+    -*)
+      rest="${arg#-}"
+      while [ -n "$rest" ]; do
+        ch="${rest%"${rest#?}"}"
+        rest="${rest#?}"
+        case "$ch" in
+          a) s=1; n=1; r=1; v=1; m=1; p=1; i=1; o=1 ;;
+          s) s=1 ;;
+          n) n=1 ;;
+          r) r=1 ;;
+          v) v=1 ;;
+          m) m=1 ;;
+          p) p=1 ;;
+          i) i=1 ;;
+          o) o=1 ;;
+          *) exec /bin/uname "$@" ;;
+        esac
+      done
+      ;;
+    *) exec /bin/uname "$@" ;;
+  esac
+done
+
+out=""
+add() { [ -n "$out" ] && out="$out $1" || out="$1"; }
+[ "$s" -eq 1 ] && add "$(/bin/uname -s)"
+[ "$n" -eq 1 ] && add "$(/bin/uname -n)"
+[ "$r" -eq 1 ] && add "$(/bin/uname -r)"
+[ "$v" -eq 1 ] && add "$(/bin/uname -v)"
+[ "$m" -eq 1 ] && add "$(/bin/uname -m)"
+[ "$p" -eq 1 ] && add "$(get_proc)"
+[ "$i" -eq 1 ] && add "i386"
+[ "$o" -eq 1 ] && add "$(/bin/uname -o)"
+printf '%s\n' "$out"
+EOF
+chmod 755 "$ROOTFS/usr/local/bin/uname"
 
 cat > "$ROOTFS/usr/share/udhcpc/default.script" << 'EOF'
 #!/bin/sh
@@ -268,7 +336,7 @@ export HOME=/root
 export TERM=xterm
 export ENV=/root/.profile
 export PAGER=less
-export PS1='~ # '
+export PS1='\u@\h:\w# '
 
 # Fallback only if symlinks were not pre-created at build time
 if [ ! -e /bin/mount ]; then
@@ -297,15 +365,23 @@ exec </dev/ttyS0 >/dev/ttyS0 2>&1
 nproc
 free -h
 
-# Parse static v86 networking parameters from kernel cmdline
+# Parse static v86 parameters from kernel cmdline
 VM_IP=""
 ROUTER_IP=""
+VM_HOSTNAME=""
 for arg in $(cat /proc/cmdline 2>/dev/null); do
   case "$arg" in
     vm_ip=*) VM_IP="${arg#vm_ip=}" ;;
     router_ip=*) ROUTER_IP="${arg#router_ip=}" ;;
+    vm_hostname=*) VM_HOSTNAME="${arg#vm_hostname=}" ;;
   esac
 done
+
+# Set VM hostname from cmdline (fallback to v86-vm)
+VM_HOSTNAME="${VM_HOSTNAME:-v86-vm}"
+hostname "$VM_HOSTNAME" 2>/dev/null || true
+printf '%s\n' "$VM_HOSTNAME" > /etc/hostname 2>/dev/null || true
+printf '127.0.0.1 localhost %s\n' "$VM_HOSTNAME" > /etc/hosts 2>/dev/null || true
 
 # Optional pre-installed disk image path (/dev/hda, /dev/sda, or /dev/vda)
 DISK_DEV=""

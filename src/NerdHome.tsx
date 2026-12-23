@@ -263,14 +263,21 @@ export const NerdHome: React.FC = () => {
     };
   }, []);
 
-  const handleVmStart = () => {
+  const handleVmStart = (requestedHostname?: string) => {
+    const sanitized = (requestedHostname || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 63);
+    const nextName = sanitized || ALLITERATIVE_NAMES[Math.floor(Math.random() * ALLITERATIVE_NAMES.length)];
     setVmStatus('online');
     setVmStage('provisioning');
     setVmIp('dhcp...');
     setVmGateway(null);
     setVmCores(null);
     setVmRam(null);
-    setSystemName(ALLITERATIVE_NAMES[Math.floor(Math.random() * ALLITERATIVE_NAMES.length)]);
+    setSystemName(nextName);
+    return nextName;
   };
 
   const handleRegionUpdate = useCallback((data: RegionData) => {
